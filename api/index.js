@@ -150,12 +150,19 @@ app.get('/', async (req, res) => {
   const { url, quality, grayscale, format, maxWidth } = req.params;
 
   try {
-    // Forward relevant request headers to mimic the client browser session
+    // Forward relevant request headers and spoof Referer/Origin to bypass hotlink blocks
     const headers = {};
     if (req.headers['user-agent']) headers['User-Agent'] = req.headers['user-agent'];
-    if (req.headers['referer']) headers['Referer'] = req.headers['referer'];
     if (req.headers['cookie']) headers['Cookie'] = req.headers['cookie'];
     if (req.headers['accept']) headers['Accept'] = req.headers['accept'];
+
+    try {
+      const originUrl = new URL(url);
+      headers['Referer'] = originUrl.origin + '/';
+      headers['Origin'] = originUrl.origin;
+    } catch (urlErr) {
+      if (req.headers['referer']) headers['Referer'] = req.headers['referer'];
+    }
 
     // Fetch the origin image as a binary buffer
     const response = await axios.get(url, {
@@ -199,7 +206,7 @@ app.get('/', async (req, res) => {
 
     // Write headers and send compressed image
     res.setHeader('Content-Length', outputBuffer.length);
-    res.setHeader('Cache-Control', 'public, max-age=31536000');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=604800, stale-while-revalidate=86400');
     res.setHeader('Access-Control-Allow-Origin', '*');
     
     return res.status(200).send(outputBuffer);
